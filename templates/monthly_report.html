@@ -1,0 +1,129 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monthly Financial Report</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <header>
+        <h1>Monthly Financial Report</h1>
+        <p>Understand your monthly financial performance.</p>
+    </header>
+
+    <main>
+
+        <section class="transactions">
+
+            <h2>Select Month</h2>
+
+            <form action="{{ url_for('monthly_report') }}" method="GET"
+                  class="search-form">
+
+                <input
+                    type="month"
+                    name="month"
+                    value="{{ selected_month }}"
+                    required
+                >
+
+                <button type="submit">Generate Report</button>
+
+                <a href="{{ url_for('home') }}" class="clear-search">
+                    Dashboard
+                </a>
+
+            </form>
+
+            <!-- Download PDF Button -->
+            <div style="margin-top: 20px;">
+                <a
+                    href="{{ url_for('download_report', month=selected_month) }}"
+                    class="report-btn">
+                    Download PDF Report
+                </a>
+            </div>
+
+        </section>
+
+        <!-- Monthly Summary -->
+        <section class="dashboard">
+
+            <div class="card income">
+                <h3>Monthly Income</h3>
+                <p>₹{{ "%.2f"|format(monthly_income) }}</p>
+            </div>
+
+            <div class="card expense">
+                <h3>Monthly Expenses</h3>
+                <p>₹{{ "%.2f"|format(monthly_expenses) }}</p>
+            </div>
+
+            <div class="card balance">
+                <h3>Monthly Savings</h3>
+                <p>₹{{ "%.2f"|format(monthly_savings) }}</p>
+            </div>
+
+            <div class="card savings">
+                <h3>Savings Rate</h3>
+                <p>{{ "%.1f"|format(savings_rate) }}%</p>
+            </div>
+
+        </section>
+
+        <!-- Monthly Transactions -->
+        <section class="transactions">
+
+            <h2>Transactions for {{ selected_month }}</h2>
+
+            {% if transactions %}
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Type</th>
+                        <th>Amount</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for item in transactions %}
+
+                    <tr>
+                        <td>{{ item.date }}</td>
+                        <td>{{ item.description }}</td>
+                        <td>{{ item.category }}</td>
+                        <td>{{ item.type }}</td>
+                        <td>₹{{ "%.2f"|format(item.amount) }}</td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+            </table>
+
+            {% else %}
+
+            <p>No transactions found for this month.</p>
+
+            {% endif %}
+
+        </section>
+
+        <p style="margin-top: 25px;">
+            <a href="{{ url_for('home') }}">← Back to Dashboard</a>
+        </p>
+
+    </main>
+
+</body>
+</html>
