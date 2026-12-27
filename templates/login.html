@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Personal Spending Intelligence | Login</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='auth.css') }}">
+</head>
+
+<body>
+
+    <main class="lamp-scene">
+
+        <div class="ambient-glow"></div>
+
+        <!-- Hanging Lamp -->
+        <div class="lamp">
+            <div class="lamp-wire"></div>
+            <div class="lamp-shade"></div>
+            <div class="lamp-bulb"></div>
+
+            <!-- Pull cord -->
+            <button
+                type="button"
+                id="lampSwitch"
+                class="pull-cord"
+                aria-label="Pull the lamp cord"
+                aria-pressed="false"
+            >
+                <span class="cord"></span>
+                <span class="cord-handle"></span>
+            </button>
+        </div>
+
+        <!-- Light beam -->
+        <div class="light-beam"></div>
+
+        <!-- Login Form -->
+        <section class="auth-card" aria-hidden="true">
+
+            <div class="brand">
+                <span class="brand-icon">✦</span>
+                <h1>Welcome Back</h1>
+                <p>PERSONAL SPENDING INTELLIGENCE</p>
+            </div>
+
+            {% with messages = get_flashed_messages() %}
+                {% if messages %}
+                    {% for message in messages %}
+                        <p class="flash-message">{{ message }}</p>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('login') }}">
+
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input
+                        type="text"
+                        id="username"
+                        name="username"
+                        placeholder="Enter your username"
+                        autocomplete="username"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        placeholder="Enter your password"
+                        autocomplete="current-password"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="login-button">
+                    Login to Dashboard →
+                </button>
+
+            </form>
+
+            <p class="switch-link">
+                Don't have an account?
+                <a href="{{ url_for('signup') }}">Create Account</a>
+            </p>
+
+        </section>
+
+        <p class="bottom-caption">
+            A smarter way to understand your money.
+        </p>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='auth.js') }}"></script>
+
+</body>
+</html>

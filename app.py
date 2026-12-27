@@ -1,12 +1,30 @@
 
-from flask import Flask, render_template, request, redirect, url_for, flash
-import main
+import os
 import csv
+import json
+import sqlite3
+import secrets
+import shutil
+
+from pathlib import Path
 from datetime import datetime
 from io import BytesIO
 from collections import defaultdict
+from functools import wraps
+
+from flask import (
+    Flask, render_template, request, redirect,
+    url_for, flash, session
+)
+
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
 
 from flask import send_file
+
+import main
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -19,16 +37,300 @@ from reportlab.platypus import (
     TableStyle
 )
 
-app = Flask(__name__)
-app.secret_key = "spending-intelligence"
 
+# ==========================================
+# APP CONFIGURATION
+# ==========================================
+
+app = Flask(__name__)
+
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.environ.get("COOKIE_SECURE", "false").lower() == "true"
+)
+
+BASE_DIR = Path(__file__).parent
+DATABASE = BASE_DIR / "users.db"
+USER_DATA_DIR = BASE_DIR / "user_data"
+
+HEADERS = ["date", "description", "amount", "type", "category"]
+
+
+# ==========================================
+# DATABASE
+# ==========================================
+
+def get_db():
+    connection = sqlite3.connect(DATABASE)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def initialize_database():
+
+    with get_db() as connection:
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+    USER_DATA_DIR.mkdir(exist_ok=True)
+
+
+initialize_database()
+
+
+# ==========================================
+# USER DATA STORAGE
+# ==========================================
+
+def get_user_folder(user_id):
+
+    folder = USER_DATA_DIR / str(user_id)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    return folder
+
+
+def get_user_transaction_file(user_id):
+
+    return get_user_folder(user_id) / "transactions.csv"
+
+
+def get_user_budget_file(user_id):
+
+    return get_user_folder(user_id) / "budgets.json"
+
+
+def initialize_user_files(user_id, first_user=False):
+
+    folder = get_user_folder(user_id)
+
+    transaction_file = folder / "transactions.csv"
+    budget_file = folder / "budgets.json"
+
+    if first_user:
+
+        # Copy existing transactions without deleting originals.
+        original_transactions = Path(main.TRANSACTION_FILE)
+
+        if original_transactions.exists():
+            shutil.copy2(original_transactions, transaction_file)
+
+        # Copy existing budgets without deleting originals.
+        original_budgets = Path(main.BUDGET_FILE)
+
+        if original_budgets.exists():
+            shutil.copy2(original_budgets, budget_file)
+
+    if not transaction_file.exists():
+
+        with open(transaction_file, "w", newline="", encoding="utf-8") as file:
+            writer = csv.writer(file)
+            writer.writerow(HEADERS)
+
+    if not budget_file.exists():
+
+        with open(budget_file, "w", encoding="utf-8") as file:
+            json.dump({}, file, indent=4)
+
+
+def load_user_transactions(user_id):
+
+    transaction_file = get_user_transaction_file(user_id)
+
+    transactions = []
+
+    with open(transaction_file, "r", newline="", encoding="utf-8") as file:
+
+        reader = csv.DictReader(file)
+
+        for item in reader:
+
+            try:
+                item["amount"] = float(item["amount"])
+                transactions.append(item)
+
+            except (ValueError, TypeError, KeyError):
+                continue
+
+    return transactions
+
+
+def save_user_transactions(user_id, transactions):
+
+    transaction_file = get_user_transaction_file(user_id)
+
+    with open(transaction_file, "w", newline="", encoding="utf-8") as file:
+
+        writer = csv.DictWriter(file, fieldnames=HEADERS)
+        writer.writeheader()
+        writer.writerows(transactions)
+
+
+# ==========================================
+# AUTHENTICATION
+# ==========================================
+
+def login_required(function):
+
+    @wraps(function)
+    def decorated_function(*args, **kwargs):
+
+        if "user_id" not in session:
+            return redirect(url_for("login"))
+
+        return function(*args, **kwargs)
+
+    return decorated_function
+
+
+@app.before_request
+def protect_pages():
+
+    public_endpoints = {
+        "login",
+        "signup",
+        "static"
+    }
+
+    if request.endpoint is None:
+        return
+
+    if request.endpoint not in public_endpoints:
+        if "user_id" not in session:
+            return redirect(url_for("login"))
+
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+
+    if "user_id" in session:
+        return redirect(url_for("home"))
+
+    if request.method == "POST":
+
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+
+        if len(username) < 3:
+            flash("Username must contain at least 3 characters.")
+            return redirect(url_for("signup"))
+
+        if len(username) > 30:
+            flash("Username must not exceed 30 characters.")
+            return redirect(url_for("signup"))
+
+        if len(password) < 8:
+            flash("Password must contain at least 8 characters.")
+            return redirect(url_for("signup"))
+
+        with get_db() as connection:
+
+            existing_user = connection.execute(
+                "SELECT id FROM users WHERE username = ?",
+                (username,)
+            ).fetchone()
+
+            if existing_user:
+                flash("Username already exists. Please choose another.")
+                return redirect(url_for("signup"))
+
+            user_count = connection.execute(
+                "SELECT COUNT(*) FROM users"
+            ).fetchone()[0]
+
+            password_hash = generate_password_hash(password)
+
+            cursor = connection.execute(
+                """
+                INSERT INTO users (username, password, created_at)
+                VALUES (?, ?, ?)
+                """,
+                (
+                    username,
+                    password_hash,
+                    datetime.now().isoformat()
+                )
+            )
+
+            user_id = cursor.lastrowid
+
+        # The first account inherits the existing financial records.
+        initialize_user_files(
+            user_id,
+            first_user=(user_count == 0)
+        )
+
+        session.clear()
+        session["user_id"] = user_id
+        session["username"] = username
+
+        flash("Account created successfully!")
+        return redirect(url_for("home"))
+
+    return render_template("signup.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+
+    if "user_id" in session:
+        return redirect(url_for("home"))
+
+    if request.method == "POST":
+
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+
+        with get_db() as connection:
+
+            user = connection.execute(
+                "SELECT * FROM users WHERE username = ?",
+                (username,)
+            ).fetchone()
+
+        if user and check_password_hash(user["password"], password):
+
+            session.clear()
+            session["user_id"] = user["id"]
+            session["username"] = user["username"]
+
+            return redirect(url_for("home"))
+
+        flash("Invalid username or password.")
+
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+
+    session.clear()
+    flash("You have been logged out.")
+
+    return redirect(url_for("login"))
+
+
+# ==========================================
+# DASHBOARD
+# ==========================================
 
 @app.route("/")
+@login_required
 def home():
 
-    transactions = main.load_transactions()
+    user_id = session["user_id"]
+    transactions = load_user_transactions(user_id)
 
-    # Financial calculations
     income = sum(
         item["amount"] for item in transactions
         if item["type"] == "income"
@@ -45,53 +347,50 @@ def home():
         (balance / income) * 100 if income > 0 else 0
     )
 
-    # Search and filter values
     search_query = request.args.get("search", "").strip().lower()
     type_filter = request.args.get("type", "").strip().lower()
     category_filter = request.args.get("category", "").strip()
     date_from = request.args.get("date_from", "").strip()
     date_to = request.args.get("date_to", "").strip()
 
-    # Preserve original CSV row indexes
     display_transactions = [
         {**item, "row_index": index}
         for index, item in enumerate(transactions)
     ]
 
-    # Newest transactions first
     display_transactions.reverse()
 
-    # Search by description or category
     if search_query:
+
         display_transactions = [
             item for item in display_transactions
             if search_query in item["description"].lower()
             or search_query in item["category"].lower()
         ]
 
-    # Filter by transaction type
     if type_filter in ["income", "expense"]:
+
         display_transactions = [
             item for item in display_transactions
             if item["type"].lower() == type_filter
         ]
 
-    # Filter by category
     if category_filter:
+
         display_transactions = [
             item for item in display_transactions
             if item["category"].lower() == category_filter.lower()
         ]
 
-    # Filter by starting date
     if date_from:
+
         display_transactions = [
             item for item in display_transactions
             if item["date"] >= date_from
         ]
 
-    # Filter by ending date
     if date_to:
+
         display_transactions = [
             item for item in display_transactions
             if item["date"] <= date_to
@@ -103,26 +402,27 @@ def home():
         "Income", "Other"
     ]
 
-    # 1. Expense breakdown by category
     category_expenses = defaultdict(float)
 
     for item in transactions:
+
         if item["type"] == "expense":
             category_expenses[item["category"]] += item["amount"]
 
     expense_labels = list(category_expenses.keys())
     expense_values = list(category_expenses.values())
 
-    # 2. Monthly income and expenses for the last 6 months
     monthly_data = defaultdict(
         lambda: {"income": 0, "expenses": 0}
     )
 
     for item in transactions:
+
         month = item["date"][:7]
 
         if item["type"] == "income":
             monthly_data[month]["income"] += item["amount"]
+
         elif item["type"] == "expense":
             monthly_data[month]["expenses"] += item["amount"]
 
@@ -130,6 +430,7 @@ def home():
     month_labels = []
 
     for i in range(5, -1, -1):
+
         year = current.year
         month = current.month - i
 
@@ -164,11 +465,17 @@ def home():
         expense_values=expense_values,
         month_labels=month_labels,
         monthly_income_values=monthly_income_values,
-        monthly_expense_values=monthly_expense_values
+        monthly_expense_values=monthly_expense_values,
+        username=session.get("username")
     )
 
 
+# ==========================================
+# ADD TRANSACTION
+# ==========================================
+
 @app.route("/add", methods=["POST"])
+@login_required
 def add():
 
     date = request.form.get("date", "").strip()
@@ -178,6 +485,7 @@ def add():
     category = request.form.get("category", "").strip()
 
     try:
+
         datetime.strptime(date, "%Y-%m-%d")
         amount = float(amount)
 
@@ -191,55 +499,65 @@ def add():
             raise ValueError
 
     except ValueError:
+
         flash("Please enter valid transaction details.")
         return redirect(url_for("home"))
 
-    with open(main.TRANSACTION_FILE, "a", newline="") as file:
-        writer = csv.writer(file)
-        writer.writerow([
-            date,
-            description,
-            amount,
-            transaction_type,
-            category
-        ])
+    transactions = load_user_transactions(session["user_id"])
+
+    transactions.append({
+        "date": date,
+        "description": description,
+        "amount": amount,
+        "type": transaction_type,
+        "category": category
+    })
+
+    save_user_transactions(session["user_id"], transactions)
 
     flash("Transaction added successfully!")
+
     return redirect(url_for("home"))
 
 
+# ==========================================
+# DELETE TRANSACTION
+# ==========================================
+
 @app.route("/delete/<int:index>", methods=["POST"])
+@login_required
 def delete(index):
 
-    with open(main.TRANSACTION_FILE, "r", newline="") as file:
-        reader = csv.DictReader(file)
-        headers = reader.fieldnames
-        transactions = list(reader)
+    user_id = session["user_id"]
+    transactions = load_user_transactions(user_id)
 
-    if headers is None or index < 0 or index >= len(transactions):
+    if index < 0 or index >= len(transactions):
+
         flash("Transaction not found.")
         return redirect(url_for("home"))
 
     transactions.pop(index)
 
-    with open(main.TRANSACTION_FILE, "w", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=headers)
-        writer.writeheader()
-        writer.writerows(transactions)
+    save_user_transactions(user_id, transactions)
 
     flash("Transaction deleted successfully!")
+
     return redirect(url_for("home"))
 
 
+# ==========================================
+# EDIT TRANSACTION
+# ==========================================
+
 @app.route("/edit/<int:index>", methods=["GET", "POST"])
+@login_required
 def edit(index):
 
-    with open(main.TRANSACTION_FILE, "r", newline="") as file:
-        reader = csv.DictReader(file)
-        headers = reader.fieldnames
-        transactions = list(reader)
+    user_id = session["user_id"]
+    transactions = load_user_transactions(user_id)
 
-    if headers is None or index < 0 or index >= len(transactions):
+    if index < 0 or index >= len(transactions):
+
         flash("Transaction not found.")
         return redirect(url_for("home"))
 
@@ -254,6 +572,7 @@ def edit(index):
         category = request.form.get("category", "").strip()
 
         try:
+
             datetime.strptime(date, "%Y-%m-%d")
             amount = float(amount)
 
@@ -267,23 +586,22 @@ def edit(index):
                 raise ValueError
 
         except ValueError:
+
             flash("Please enter valid transaction details.")
             return redirect(url_for("edit", index=index))
 
         transaction.update({
             "date": date,
             "description": description,
-            "amount": str(amount),
+            "amount": amount,
             "type": transaction_type,
             "category": category
         })
 
-        with open(main.TRANSACTION_FILE, "w", newline="") as file:
-            writer = csv.DictWriter(file, fieldnames=headers)
-            writer.writeheader()
-            writer.writerows(transactions)
+        save_user_transactions(user_id, transactions)
 
         flash("Transaction updated successfully!")
+
         return redirect(url_for("home"))
 
     return render_template(
@@ -293,10 +611,15 @@ def edit(index):
     )
 
 
+# ==========================================
+# MONTHLY REPORT
+# ==========================================
+
 @app.route("/monthly-report")
+@login_required
 def monthly_report():
 
-    transactions = main.load_transactions()
+    transactions = load_user_transactions(session["user_id"])
 
     selected_month = request.args.get(
         "month",
@@ -305,7 +628,9 @@ def monthly_report():
 
     try:
         datetime.strptime(selected_month, "%Y-%m")
+
     except ValueError:
+
         flash("Please select a valid month.")
         return redirect(url_for("home"))
 
@@ -342,7 +667,12 @@ def monthly_report():
     )
 
 
+# ==========================================
+# DOWNLOAD PDF REPORT
+# ==========================================
+
 @app.route("/download-report")
+@login_required
 def download_report():
 
     selected_month = request.args.get(
@@ -352,11 +682,13 @@ def download_report():
 
     try:
         datetime.strptime(selected_month, "%Y-%m")
+
     except ValueError:
+
         flash("Please select a valid month.")
         return redirect(url_for("monthly_report"))
 
-    transactions = main.load_transactions()
+    transactions = load_user_transactions(session["user_id"])
 
     monthly_transactions = [
         item for item in transactions
@@ -435,6 +767,7 @@ def download_report():
     ]
 
     for item in monthly_transactions:
+
         transaction_data.append([
             item["date"],
             item["description"],
@@ -444,6 +777,7 @@ def download_report():
         ])
 
     if not monthly_transactions:
+
         transaction_data.append([
             "-", "No transactions found", "-", "-", "-"
         ])
@@ -474,6 +808,10 @@ def download_report():
         mimetype="application/pdf"
     )
 
+
+# ==========================================
+# RUN APPLICATION
+# ==========================================
 
 if __name__ == "__main__":
     app.run(debug=True)

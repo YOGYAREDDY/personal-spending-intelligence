@@ -1,0 +1,391 @@
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    min-height: 100vh;
+    background: #02040a;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+.lamp-scene {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 50% 35%, #10182a 0%, #070b14 40%, #02040a 100%);
+}
+
+/* Background glow */
+
+.ambient-glow {
+    position: absolute;
+    width: 600px;
+    height: 600px;
+    top: -250px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #123c78;
+    filter: blur(150px);
+    opacity: 0.08;
+    transition: opacity 1s ease;
+    pointer-events: none;
+}
+
+/* Hanging lamp - upper left */
+
+.lamp {
+    position: absolute;
+    top: 0;
+    left: 12%;
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 5;
+}
+
+.lamp-wire {
+    width: 3px;
+    height: 100px;
+    background: linear-gradient(to right, #333, #8993a3, #333);
+}
+
+.lamp-shade {
+    width: 125px;
+    height: 55px;
+    background: linear-gradient(135deg, #344052, #101827);
+    border-radius: 12px 12px 55px 55px;
+    border-bottom: 5px solid #65758e;
+    box-shadow: 0 5px 15px #000;
+}
+
+.lamp-bulb {
+    width: 30px;
+    height: 20px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: #25364b;
+    transition: 0.5s;
+}
+
+/* Pull cord */
+
+.pull-cord {
+    position: absolute;
+    top: 172px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 125px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0;
+}
+
+.cord {
+    width: 2px;
+    height: 88px;
+    background: linear-gradient(to right, #777, #e1d4b8, #777);
+    transform-origin: top;
+    transition: height 0.25s ease;
+    box-shadow: 0 0 3px rgba(255,255,255,0.3);
+}
+
+.cord-handle {
+    width: 13px;
+    height: 24px;
+    margin-top: -1px;
+    border-radius: 50% 50% 45% 45%;
+    background: linear-gradient(90deg, #75502c, #e5c28b, #79532d);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.7);
+    transition: transform 0.25s ease;
+}
+
+.pull-cord:hover .cord-handle {
+    transform: scale(1.12);
+}
+
+.pull-cord:active .cord {
+    height: 105px;
+}
+
+.pull-cord:active .cord-handle {
+    transform: translateY(4px);
+}
+
+/* Diagonal light beam */
+
+.light-beam {
+    position: absolute;
+    top: 150px;
+    left: 12%;
+    transform: none;
+    width: 850px;
+    height: 850px;
+    background: linear-gradient(
+        115deg,
+        rgba(35, 125, 255, 0.28),
+        rgba(35, 125, 255, 0.13) 50%,
+        rgba(35, 125, 255, 0.01) 100%
+    );
+    clip-path: polygon(8% 0, 25% 0, 100% 100%, 0 100%);
+    opacity: 0;
+    transition: opacity 1.2s ease;
+    filter: blur(15px);
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Login card */
+
+.auth-card {
+    position: relative;
+    z-index: 3;
+    width: 390px;
+    max-width: calc(100% - 36px);
+    padding: 38px;
+    border: 1px solid rgba(99, 169, 255, 0.35);
+    border-radius: 20px;
+    background: rgba(5, 13, 29, 0.88);
+    backdrop-filter: blur(20px);
+    box-shadow:
+        0 0 50px rgba(25, 111, 255, 0.2),
+        inset 0 0 25px rgba(45, 125, 255, 0.05);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(35px) scale(0.96);
+    transition:
+        opacity 0.9s ease,
+        transform 0.9s ease,
+        visibility 0.9s ease;
+}
+
+.brand {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.brand-icon {
+    display: block;
+    font-size: 30px;
+    color: #5caaff;
+    margin-bottom: 12px;
+}
+
+.brand h1 {
+    font-size: 29px;
+    margin-bottom: 10px;
+}
+
+.brand p {
+    color: #8ca9d3;
+    font-size: 9px;
+    letter-spacing: 2px;
+}
+
+/* Form */
+
+.form-group {
+    margin-bottom: 22px;
+}
+
+.form-group label {
+    display: block;
+    font-size: 13px;
+    margin-bottom: 9px;
+    color: #c7d9f5;
+}
+
+.form-group input {
+    width: 100%;
+    padding: 14px;
+    border-radius: 9px;
+    border: 1px solid #273c5e;
+    background: #0b1529;
+    color: white;
+    font-size: 14px;
+    outline: none;
+    transition: 0.3s;
+}
+
+.form-group input:focus {
+    border-color: #4a9fff;
+    box-shadow: 0 0 14px rgba(74, 159, 255, 0.18);
+}
+
+.form-group input::placeholder {
+    color: #687d9e;
+}
+
+.login-button {
+    width: 100%;
+    padding: 15px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(120deg, #1767d5, #399dff);
+    color: white;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.login-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(39, 132, 255, 0.3);
+}
+
+.switch-link {
+    text-align: center;
+    margin-top: 24px;
+    color: #9aacc8;
+    font-size: 13px;
+}
+
+.switch-link a {
+    color: #64b0ff;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.switch-link a:hover {
+    text-decoration: underline;
+}
+
+.flash-message {
+    padding: 11px;
+    margin-bottom: 18px;
+    border-radius: 8px;
+    background: rgba(255, 70, 70, 0.12);
+    border: 1px solid rgba(255, 100, 100, 0.3);
+    color: #ffaaaa;
+    text-align: center;
+    font-size: 13px;
+}
+
+/* Bottom caption */
+
+.bottom-caption {
+    position: absolute;
+    bottom: 25px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #63738e;
+    font-size: 12px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+}
+
+/* Lamp ON */
+
+body.lamp-on .ambient-glow {
+    opacity: 0.35;
+}
+
+body.lamp-on .light-beam {
+    opacity: 1;
+}
+
+body.lamp-on .lamp-bulb {
+    background: #b8e2ff;
+    box-shadow:
+        0 0 15px #5aaaff,
+        0 0 35px #258cff,
+        0 0 65px #258cff;
+}
+
+body.lamp-on .auth-card {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+}
+
+body.lamp-on .cord-handle {
+    box-shadow: 0 0 12px #5aaaff;
+}
+
+/* Mobile */
+
+@media (max-width: 600px) {
+
+    .lamp {
+        left: 5%;
+        transform: scale(0.75);
+        transform-origin: top left;
+    }
+
+    .lamp-wire {
+        height: 75px;
+    }
+
+    .lamp-shade {
+        width: 100px;
+        height: 45px;
+    }
+
+    .pull-cord {
+        top: 152px;
+    }
+
+    .light-beam {
+        left: 5%;
+        width: 550px;
+        height: 700px;
+    }
+
+    .auth-card {
+        padding: 28px 22px;
+    }
+
+    .brand h1 {
+        font-size: 24px;
+    }
+
+    .bottom-caption {
+        bottom: 18px;
+        font-size: 10px;
+    }
+}
+/* Signup page visibility */
+
+.signup-page {
+    overflow-y: auto;
+}
+
+.signup-page .auth-container {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 25px 15px;
+    background:
+        radial-gradient(ellipse at center, #101e38, #02040a 75%);
+}
+
+.signup-page .auth-card {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    width: 390px;
+}
+
+.signup-page .subtitle {
+    text-align: center;
+    color: #9aacc8;
+    font-size: 13px;
+    margin-bottom: 25px;
+}
